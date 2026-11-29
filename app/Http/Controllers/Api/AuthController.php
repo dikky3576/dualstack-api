@@ -8,6 +8,8 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
 
@@ -58,13 +60,29 @@ class AuthController extends Controller
             'password' => ['required', 'string'],
         ]);
 
+        // Batas percobaan gagal per kombinasi email + IP, di luar batas per IP
+        // di rute: satu akun tidak bisa ditebak passwordnya terus-menerus.
+        $throttleKey = 'login:'.Str::lower($validated['email']).'|'.$request->ip();
+
+        if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+            $seconds = RateLimiter::availableIn($throttleKey);
+
+            throw ValidationException::withMessages([
+                'email' => ["Terlalu banyak percobaan masuk. Coba lagi dalam {$seconds} detik."],
+            ]);
+        }
+
         $user = User::where('email', $validated['email'])->first();
 
         if (! $user || ! Hash::check($validated['password'], $user->password)) {
+            RateLimiter::hit($throttleKey, 300);
+
             throw ValidationException::withMessages([
                 'email' => ['Email atau password tidak sesuai.'],
             ]);
         }
+
+        RateLimiter::clear($throttleKey);
 
         $token = $user->createToken('dualstack-web')->plainTextToken;
 

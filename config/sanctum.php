@@ -50,7 +50,9 @@ return [
     |
     */
 
-    'expiration' => null,
+    // Token login kedaluwarsa setelah 30 hari (43200 menit). Bila token bocor,
+    // tidak berlaku selamanya. Isi SANCTUM_TOKEN_EXPIRATION=0 untuk tanpa batas.
+    'expiration' => ((int) env('SANCTUM_TOKEN_EXPIRATION', 43200)) ?: null,
 
     /*
     |--------------------------------------------------------------------------

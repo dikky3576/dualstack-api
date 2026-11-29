@@ -124,6 +124,19 @@ class GoogleAuthController extends Controller
         // Akun yang daftar dengan password lalu masuk lewat Google: email-nya
         // terbukti milik orang yang sama, jadi tandai terverifikasi.
         if (! $user->hasVerifiedEmail()) {
+            // Akun itu dibuat dengan password sebelum emailnya terbukti milik
+            // siapa pun. Bisa jadi orang lain yang mendaftarkannya lebih dulu
+            // (pembajakan akun di muka), jadi password lama dan semua token
+            // dicabut. Pemilik email yang sah masuk lewat Google dan bisa
+            // mengatur password baru di halaman Profil.
+            $user->forceFill(['password' => Str::random(64)]);
+
+            if (array_key_exists('password_set', $user->getAttributes())) {
+                $user->forceFill(['password_set' => false]);
+            }
+
+            $user->save();
+            $user->tokens()->delete();
             $user->markEmailAsVerified();
         }
 

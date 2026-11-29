@@ -43,8 +43,11 @@ Route::get('/user', function (Request $request) {
 })->middleware('auth:sanctum');
 
 Route::prefix('auth')->group(function () {
-    Route::post('/register', [AuthController::class, 'register']);
-    Route::post('/login', [AuthController::class, 'login']);
+    // Dibatasi per IP: mencegah tebak password massal dan pendaftaran/email spam.
+    Route::post('/register', [AuthController::class, 'register'])
+        ->middleware('throttle:10,10');
+    Route::post('/login', [AuthController::class, 'login'])
+        ->middleware('throttle:20,1');
     Route::post('/google', [GoogleAuthController::class, 'login'])
         ->middleware('throttle:10,1');
 
@@ -152,7 +155,7 @@ Route::middleware('auth:sanctum')
         Route::put('/profile/password', [
             ProfileController::class,
             'updatePassword',
-        ]);
+        ])->middleware('throttle:5,1');
 
         Route::get('/wishlist', [
             CustomerWishlistController::class,
@@ -212,7 +215,8 @@ Route::middleware('auth:sanctum')
         ]);
     });
 
-Route::middleware('auth:sanctum')->post(
+// Dibatasi: tiap pesanan memesan kuota kupon, jadi tidak boleh dibanjiri.
+Route::middleware(['auth:sanctum', 'throttle:15,1'])->post(
     '/checkout',
     [CheckoutController::class, 'store']
 );
@@ -231,14 +235,14 @@ Route::middleware('auth:sanctum')->prefix('orders')->group(function () {
 Route::post('/midtrans/notification', [
     MidtransWebhookController::class,
     'handle',
-]);
+])->middleware('throttle:120,1');
 
 Route::post('/doku/notification', [
     DokuWebhookController::class,
     'handle',
-]);
+])->middleware('throttle:120,1');
 
-Route::middleware('auth:sanctum')->get(
+Route::middleware(['auth:sanctum', 'throttle:30,1'])->get(
     '/products/{id}/download',
     [ProductDownloadController::class, 'download']
 );
@@ -264,13 +268,15 @@ Route::post('/track', [TrackController::class, 'store'])
 Route::get('/promos', [PromoController::class, 'index'])
     ->middleware('throttle:60,1');
 
-Route::get('/categories', [CategoryController::class, 'index']);
+Route::middleware('throttle:120,1')->group(function () {
+    Route::get('/categories', [CategoryController::class, 'index']);
 
-Route::get('/products', [ProductController::class, 'index']);
-Route::get('/products/{slug}', [ProductController::class, 'show']);
+    Route::get('/products', [ProductController::class, 'index']);
+    Route::get('/products/{slug}', [ProductController::class, 'show']);
+});
 
 // Melihat ulasan produk.
 Route::get('/products/{productId}/reviews', [
     ProductReviewController::class,
     'index',
-]);
+])->middleware('throttle:120,1');
